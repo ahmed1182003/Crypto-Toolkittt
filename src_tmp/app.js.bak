@@ -1,0 +1,127 @@
+const algo=document.getElementById('algo');
+const seed=document.getElementById('seed');
+const input=document.getElementById('input');
+const output=document.getElementById('output');
+const run=document.getElementById('run');
+const runDecrypt=document.getElementById('run-decrypt');
+const clear=document.getElementById('clear');
+const termtext=document.getElementById('termtext');
+
+function LCG(s,a=6364136223846793005n,c=1442695040888963407n,m=1n<<48n){
+  let st=BigInt(s||Date.now()) & ((1n<<64n)-1n);
+  return {
+    next:function(){ st=(a*st + c) % m; if(st<0) st+=m; return st; },
+    nextInt:function(b){ return Number(this.next() % BigInt(b)); },
+    nextByte:function(){ return Number(this.next() & 0xFFn); },
+    nextBytes:function(len){ const arr=new Uint8Array(len); for(let i=0;i<len;i++) arr[i]=this.nextByte(); return arr; },
+    nextBigIntLessThan:function(upper){ const bits=upper.toString(2).length; let cand; do{ const bytes=Math.ceil(bits/8); let hex=''; for(let i=0;i<bytes;i++) hex+=this.nextByte().toString(16).padStart(2,'0'); cand=BigInt('0x'+hex); }while(cand<=0n || cand>=upper); return cand; }
+  };
+}
+
+function caesarEnc(t,sh){ return Array.from(t).map(ch=>{ if(ch>='A'&&ch<='Z') return String.fromCharCode((ch.charCodeAt(0)-65+sh)%26+65); if(ch>='a'&&ch<='z') return String.fromCharCode((ch.charCodeAt(0)-97+sh)%26+97); return ch; }).join(''); }
+function caesarDec(t,sh){ return caesarEnc(t,(26-sh)%26); }
+
+function playfairPrepare(k){ k=k.toUpperCase().replace(/J/g,'I').replace(/[^A-Z]/g,''); let seen=new Set(); let arr=[]; for(let ch of k) if(!seen.has(ch)){ seen.add(ch); arr.push(ch); } for(let i=0;i<26;i++){ let ch=String.fromCharCode(65+i); if(ch==='J') continue; if(!seen.has(ch)){ seen.add(ch); arr.push(ch); } } return arr; }
+function playfairPairs(t){ t=t.toUpperCase().replace(/J/g,'I').replace(/[^A-Z]/g,''); let res=[]; for(let i=0;i<t.length;i++){ let a=t[i]; let b=t[i+1]||'X'; if(a===b){ res.push([a,'X']); } else { res.push([a,b]); i++; } } return res; }
+function playfairEnc(t,k){ const mat=playfairPrepare(k); const pos={}; for(let i=0;i<25;i++) pos[mat[i]]=[Math.floor(i/5),i%5]; const pairs=playfairPairs(t); let out=''; for(const [a,b] of pairs){ const pa=pos[a], pb=pos[b]; if(pa[0]===pb[0]){ out+=mat[pa[0]*5+((pa[1]+1)%5)]+mat[pb[0]*5+((pb[1]+1)%5)]; } else if(pa[1]===pb[1]){ out+=mat[((pa[0]+1)%5)*5+pa[1]]+mat[((pb[0]+1)%5)*5+pb[1]]; } else { out+=mat[pa[0]*5+pb[1]]+mat[pb[0]*5+pa[1]]; } } return out; }
+function playfairDec(t,k){ const mat=playfairPrepare(k); const pos={}; for(let i=0;i<25;i++) pos[mat[i]]=[Math.floor(i/5),i%5]; let out=''; for(let i=0;i<t.length;i+=2){ let a=t[i], b=t[i+1]; const pa=pos[a], pb=pos[b]; if(pa[0]===pb[0]){ out+=mat[pa[0]*5+((pa[1]+4)%5)]+mat[pb[0]*5+((pb[1]+4)%5)]; } else if(pa[1]===pb[1]){ out+=mat[((pa[0]+4)%5)*5+pa[1]]+mat[((pb[0]+4)%5)*5+pb[1]]; } else { out+=mat[pa[0]*5+pb[1]]+mat[pb[0]*5+pa[1]]; } } return out; }
+
+function rc4(keyBytes,dataBytes){ const S=new Array(256); for(let i=0;i<256;i++) S[i]=i; let j=0; for(let i=0;i<256;i++){ j=(j+S[i]+keyBytes[i%keyBytes.length])&0xFF; let t=S[i]; S[i]=S[j]; S[j]=t; } const out=new Uint8Array(dataBytes.length); let i=0; j=0; for(let k=0;k<dataBytes.length;k++){ i=(i+1)&0xFF; j=(j+S[i])&0xFF; let t=S[i]; S[i]=S[j]; S[j]=t; const K=S[(S[i]+S[j])&0xFF]; out[k]=dataBytes[k]^K; } return out; }
+
+function columnarEnc(t,cols,perm){ const rows=Math.ceil(t.length/cols); const grid=Array.from({length:rows},()=>Array(cols).fill('X')); let idx=0; for(let r=0;r<rows;r++) for(let c=0;c<cols;c++) grid[r][c]= idx<t.length? t[idx++] : 'X'; let out=''; for(let ci=0;ci<cols;ci++){ const c=perm[ci]; for(let r=0;r<rows;r++) out+=grid[r][c]; } return out; }
+function columnarDec(t,cols,perm){ const rows=Math.ceil(t.length/cols); const grid=Array.from({length:rows},()=>Array(cols).fill('')); let idx=0; for(let ci=0;ci<cols;ci++){ const c=perm[ci]; for(let r=0;r<rows;r++) grid[r][c]=t[idx++]; } let out=''; for(let r=0;r<rows;r++) for(let c=0;c<cols;c++) out+=grid[r][c]; return out.replace(/X+$/,''); }
+
+function xorBlock(data,key){ const out=new Uint8Array(data.length); for(let i=0;i<data.length;i++) out[i]=data[i]^key[i%key.length]; return out; }
+
+function modPow(base,exp,mod){ let result=1n; let b=base%mod; let e=exp; while(e>0n){ if(e&1n) result=(result*b)%mod; e>>=1n; b=(b*b)%mod; } return result; }
+function egcd(a,b){ if(b===0n) return {g:a,x:1n,y:0n}; const res=egcd(b,a%b); return {g:res.g,x:res.y,y:res.x-(a/b)*res.y}; }
+function modInverse(a,m){ const res=egcd(a,m); if(res.g!==1n) throw new Error('no inverse'); return (res.x % m + m) % m; }
+function isProbablyPrime(n,k=5){ if(n<2n) return false; const small=[2n,3n,5n,7n,11n,13n,17n,19n,23n,29n]; for(const p of small) if(n===p) return true; else if(n%p===0n) return false; let d=n-1n; let s=0n; while(d%2n===0n){ d/=2n; s++; } for(let i=0;i<k;i++){ const a=2n+BigInt(Math.floor(Math.random()*(Number(n-3n)))); let x=modPow(a,d,n); if(x===1n||x===n-1n) continue; let cont=false; for(let r=1n;r<s;r++){ x=(x*x)%n; if(x===n-1n){ cont=true; break; } } if(cont) continue; return false; } return true; }
+function findPrimeFromLCG(lcg,bits){ const bytes=Math.ceil(bits/8); while(true){ let hex=''; for(let i=0;i<bytes;i++) hex += lcg.nextByte().toString(16).padStart(2,'0'); let p=BigInt('0x'+hex) | (1n<<(BigInt(bits)-1n)) | 1n; if(isProbablyPrime(p,8)) return p; } }
+function rsaGenerate(lcg,bits=512){ const p=findPrimeFromLCG(lcg,bits/2); const q=findPrimeFromLCG(lcg,bits/2); const n=p*q; const phi=(p-1n)*(q-1n); let d; for(let i=0;i<10000;i++){ const cand=lcg.nextBigIntLessThan(phi); if(cand>1n && egcd(cand,phi).g===1n){ d=cand; break; } } const e=modInverse(d,phi); return {n,e,d}; }
+
+function bigintToBase64(bi){ let hex=bi.toString(16); if(hex.length%2) hex='0'+hex; const bytes=hex.match(/../g).map(h=>parseInt(h,16)); const str=String.fromCharCode(...bytes); return btoa(str); }
+function base64ToBigint(b64){ const str=atob(b64); let hex=''; for(let i=0;i<str.length;i++) hex+=str.charCodeAt(i).toString(16).padStart(2,'0'); return BigInt('0x'+hex); }
+
+async function hmacSha1(keyBytes,dataBytes){ const key=await crypto.subtle.importKey('raw',keyBytes,{name:'HMAC',hash:'SHA-1'},false,['sign']); const sig=await crypto.subtle.sign('HMAC',key,dataBytes); return new Uint8Array(sig); }
+
+run.addEventListener('click',async ()=>{ output.value=''; try{ const l=LCG(seed.value); const a=algo.value; const m=input.value||''; if(a==='caesar'){ const sh=l.nextInt(26); output.value=caesarEnc(m,sh); termtext.textContent+='\n> Caesar shift='+sh; } else if(a==='playfair'){ const key=Array.from(l.nextBytes(8)).map(b=>String.fromCharCode(65+(b%26))).join(''); output.value=playfairEnc(m,key); termtext.textContent+='\n> Playfair key='+key; } else if(a==='columnar'){ const cols=6; const perm=[...Array(cols).keys()]; for(let i=perm.length-1;i>0;i--){ const j=l.nextInt(i+1); [perm[i],perm[j]]=[perm[j],perm[i]]; } output.value=columnarEnc(m,cols,perm); termtext.textContent+='\n> Columnar perm='+perm.join(','); } else if(a==='rc4'){ const key=l.nextBytes(16); const pb=new TextEncoder().encode(m); const cb=rc4(Array.from(key),pb); output.value=btoa(String.fromCharCode(...cb)); termtext.textContent+='\n> RC4 key='+Array.from(key).map(x=>x.toString(16).padStart(2,'0')).join(''); } else if(a==='mac'){ const key=l.nextBytes(16); const sig=await hmacSha1(new Uint8Array(key),new TextEncoder().encode(m)); output.value=Array.from(sig).map(b=>b.toString(16).padStart(2,'0')).join(''); termtext.textContent+='\n> MAC (HMAC-SHA1) produced'; } else if(a==='ecb'){ const key=l.nextBytes(16); const kb=key; const block=16; const pb=new TextEncoder().encode(m); const pad=(block-(pb.length%block))%block; const padded=new Uint8Array(pb.length+pad); padded.set(pb); for(let i=pb.length;i<padded.length;i++) padded[i]=0; const out=new Uint8Array(padded.length); for(let i=0;i<padded.length;i+=block){ const x=xorBlock(padded.slice(i,i+block),kb); out.set(x,i); } output.value=btoa(String.fromCharCode(...out)); termtext.textContent+='\n> ECB XOR with LCG key'; } else if(a==='cfb'){
+      const key = l.nextBytes(16);
+      const iv = l.nextBytes(16);
+      if(mode==='encrypt'){
+        const pb = new TextEncoder().encode(m);
+        const out = new Uint8Array(pb.length);
+        for(let i=0;i<pb.length;i++){
+          const ks = l.nextByte();
+          out[i] = pb[i] ^ ks;
+        }
+        const combined = new Uint8Array(iv.length + out.length);
+        combined.set(iv, 0);
+        combined.set(out, iv.length);
+        output.value = btoa(String.fromCharCode(...combined));
+        termtext.textContent+='
+> CFB stream (LCG) - output includes IV';
+      } else {
+        const cb = Uint8Array.from(atob(m), c=>c.charCodeAt(0));
+        if(cb.length < 16){ output.value='Error: ciphertext too short'; termtext.textContent+='
+> CFB decrypt failed - short'; return; }
+        const recvIv = cb.slice(0,16);
+        l.nextBytes(16);
+        const cipher = cb.slice(16);
+        const out = new Uint8Array(cipher.length);
+        for(let i=0;i<cipher.length;i++){
+          const ks = l.nextByte();
+          out[i] = cipher[i] ^ ks;
+        }
+        output.value = new TextDecoder().decode(out);
+        termtext.textContent+='
+> CFB stream (LCG) - decrypted';
+      }
+    } output.value=btoa(String.fromCharCode(...out)); termtext.textContent+='\n> CFB stream (LCG)'; } else if(a==='ctr'){
+      const key = l.nextBytes(16);
+      const counterStart = l.next();
+      if(mode==='encrypt'){
+        const pb = new TextEncoder().encode(m);
+        const out = new Uint8Array(pb.length);
+        for(let i=0;i<pb.length;i++){
+          const ks = Number((counterStart + BigInt(i)) & 0xFFn);
+          out[i] = pb[i] ^ ks;
+        }
+        const cs = [];
+        let tmp = counterStart;
+        for(let k=7;k>=0;k--){ cs[k] = Number(tmp & 0xFFn); tmp = tmp >> 8n; }
+        const combined = new Uint8Array(cs.length + out.length);
+        for(let i=0;i<cs.length;i++) combined[i]=cs[i];
+        combined.set(out, cs.length);
+        output.value = btoa(String.fromCharCode(...combined));
+        termtext.textContent+='
+> CTR with counter start='+counterStart;
+      } else {
+        const cb = Uint8Array.from(atob(m), c=>c.charCodeAt(0));
+        if(cb.length < 8){ output.value='Error: ciphertext too short'; termtext.textContent+='
+> CTR decrypt failed - short'; return; }
+        let start = 0n;
+        for(let i=0;i<8;i++){ start = (start << 8n) + BigInt(cb[i]); }
+        const cipher = cb.slice(8);
+        const out = new Uint8Array(cipher.length);
+        for(let i=0;i<cipher.length;i++){
+          const ks = Number((start + BigInt(i)) & 0xFFn);
+          out[i] = cipher[i] ^ ks;
+        }
+        output.value = new TextDecoder().decode(out);
+        termtext.textContent+='
+> CTR decrypted';
+      }
+    } output.value=btoa(String.fromCharCode(...out)); termtext.textContent+='\n> CTR with counter start='+start; } else if(a==='sha1'){ const db=new TextEncoder().encode(m); const hash=await crypto.subtle.digest('SHA-1',db); output.value=Array.from(new Uint8Array(hash)).map(b=>b.toString(16).padStart(2,'0')).join(''); termtext.textContent+='\n> SHA-1 computed'; } else if(a==='rsa'){ const rsa=rsaGenerate(l,256); const bytes=Array.from(new TextEncoder().encode(m)).map(b=>b.toString(16).padStart(2,'0')).join(''); const mm=BigInt('0x'+(bytes||'00')); if(mm>=rsa.n) throw new Error('message too long'); const c=modPow(mm,rsa.e,rsa.n); output.value=bigintToBase64(c); termtext.textContent+='\n> RSA encrypt with generated key'; } }catch(err){ output.value='Error: '+err.message; termtext.textContent+='\n> Error: '+err.message; } });
+
+runDecrypt.addEventListener('click',async ()=>{ output.value=''; try{ const l=LCG(seed.value); const a=algo.value; const t=input.value||''; if(a==='caesar'){ const sh=l.nextInt(26); output.value=caesarDec(t,sh); termtext.textContent+='\n> Caesar shift='+sh; } else if(a==='playfair'){ const key=Array.from(l.nextBytes(8)).map(b=>String.fromCharCode(65+(b%26))).join(''); output.value=playfairDec(t,key); termtext.textContent+='\n> Playfair key='+key; } else if(a==='columnar'){ const cols=6; const perm=[...Array(cols).keys()]; for(let i=perm.length-1;i>0;i--){ const j=l.nextInt(i+1); [perm[i],perm[j]]=[perm[j],perm[i]]; } output.value=columnarDec(t,cols,perm); termtext.textContent+='\n> Columnar perm='+perm.join(','); } else if(a==='rc4'){ const key=l.nextBytes(16); const cb=Uint8Array.from(atob(t),c=>c.charCodeAt(0)); const pb=rc4(Array.from(key),cb); output.value=new TextDecoder().decode(pb); termtext.textContent+='\n> RC4 decrypted'; } else if(a==='mac'){ const expected=output.value.trim().toLowerCase(); const recomputed=Array.from(await hmacSha1(new Uint8Array(l.nextBytes(16)),new TextEncoder().encode(t))).map(b=>b.toString(16).padStart(2,'0')).join(''); output.value = (recomputed===expected)? 'MATCH' : 'NOT MATCH'; termtext.textContent+='\n> MAC verification performed'; } else if(a==='ecb'){ const key=l.nextBytes(16); const cb=Uint8Array.from(atob(t),c=>c.charCodeAt(0)); const out=new Uint8Array(cb.length); for(let i=0;i<cb.length;i+=16){ const x=xorBlock(cb.slice(i,i+16),key); out.set(x,i); } output.value=new TextDecoder().decode(out).replace(/\0+$/,''); termtext.textContent+='\n> ECB decrypted'; } else if(a==='cfb'){ const cb=Uint8Array.from(atob(t),c=>c.charCodeAt(0)); const out=new Uint8Array(cb.length); for(let i=0;i<cb.length;i++){ const ks=l.nextByte(); out[i]=cb[i]^ks; } output.value=new TextDecoder().decode(out); termtext.textContent+='\n> CFB decrypted'; } else if(a==='ctr'){ const cb=Uint8Array.from(atob(t),c=>c.charCodeAt(0)); const start=l.next(); const out=new Uint8Array(cb.length); for(let i=0;i<cb.length;i++){ const ks=Number((start+BigInt(i)) & 0xFFn); out[i]=cb[i]^ks; } output.value=new TextDecoder().decode(out); termtext.textContent+='\n> CTR decrypted'; } else if(a==='sha1'){ output.value='SHA-1 is one-way. Use Verify button to compare.'; termtext.textContent+='\n> SHA-1 verify suggestion'; } else if(a==='rsa'){ const rsa=rsaGenerate(l,256); const c=base64ToBigint(t); const m=modPow(c,rsa.d,rsa.n); let hex=m.toString(16); if(hex.length%2) hex='0'+hex; const bytes=hex.match(/../g).map(h=>parseInt(h,16)); output.value=new TextDecoder().decode(new Uint8Array(bytes)); termtext.textContent+='\n> RSA decrypted'; } }catch(err){ output.value='Error: '+err.message; termtext.textContent+='\n> Error: '+err.message; } });
+
+clear.addEventListener('click',()=>{ input.value=''; output.value=''; termtext.textContent+='\n> Cleared'; });
+
+const verify=document.createElement('button');
+verify.className='btn secondary';
+verify.textContent='Verify';
+verify.style.marginLeft='8px';
+document.querySelector('.buttons').appendChild(verify);
+
+verify.addEventListener('click',async ()=>{ if(algo.value!=='sha1'){ output.value='Verification only works with SHA-1'; return; } try{ const text=input.value||''; const expected=output.value.trim().toLowerCase(); const db=new TextEncoder().encode(text); const hash=await crypto.subtle.digest('SHA-1',db); const actual=Array.from(new Uint8Array(hash)).map(b=>b.toString(16).padStart(2,'0')).join(''); output.value = actual===expected? 'MATCH' : 'NOT MATCH'; termtext.textContent+='\n> SHA-1 verification performed'; }catch(err){ output.value='Error: '+err.message; termtext.textContent+='\n> Error: '+err.message; } });

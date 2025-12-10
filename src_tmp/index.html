@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Crypto Toolkit — </title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div class="title">Crypto Toolkit — </div>
+    <div class="profiles">
+      <div class="avatar">ZM</div>
+      <div class="avatar">AZ</div>
+    </div>
+  </header>
+  <main class="main">
+    <section class="terminal">
+      <div class="term-header">Terminal</div>
+      <div class="term-body" id="terminal">
+        <pre id="termtext">
+Crypto Toolkit Crypto Playground - Hybrid UI (demo)
+Algorithms: Caesar, Playfair, Columnar, RC4, MAC, ECB, CFB, CTR, RSA, SHA-1
+Use the seed field to control LCG; leave blank for pseudo-random seed.
+        </pre>
+      </div>
+    </section>
+    <aside class="panel">
+      <div class="panel-card">
+        <label class="label">Choose Algorithm</label>
+        <select id="algo" class="select">
+          <option value="caesar">Caesar Cipher</option>
+          <option value="playfair">Playfair Cipher</option>
+          <option value="columnar">Columnar Transposition</option>
+          <option value="rc4">RC4 (Rivest Cipher 4)</option>
+          <option value="mac">Message authentication code (MAC)</option>
+          <option value="ecb">Electronic Code Book (ECB)</option>
+          <option value="cfb">Cipher Feed Back (CFB)</option>
+          <option value="ctr">Counter (CTR)</option>
+          <option value="rsa">RSA</option>
+          <option value="sha1">SHA-1</option>
+        </select>
+
+        <label class="label">LCG Seed (optional)</label>
+        <input id="seed" class="input" placeholder="Enter integer seed or leave blank (random)">
+
+        <label class="label">Input Text</label>
+        <textarea id="input" class="textarea" placeholder="Enter text to encrypt / sign"></textarea>
+
+        <div class="buttons">
+          <button id="run" class="btn primary">Encrypt / Sign</button>
+          <button id="run-decrypt" class="btn secondary">Decrypt / Verify</button>
+          <button id="clear" class="btn ghost">Clear</button>
+        </div>
+
+        <label class="label">Output</label>
+        <textarea id="output" class="textarea" readonly placeholder="Result will appear here."></textarea>
+
+        
+      </div>
+    </aside>
+  </main>
+
+  <footer class="footer">Crypto Toolkit — </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
